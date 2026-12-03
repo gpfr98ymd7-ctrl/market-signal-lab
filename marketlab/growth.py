@@ -27,6 +27,7 @@ import pandas as pd
 
 from . import config as C
 from . import opts
+from . import util
 
 LOG_COLS = ["run_date", "ticker", "as_of", "px", "score", "rank", "final_w", "c_model", "c_growth", "c_swing",
             "c_quality", "macro_push"]
@@ -277,18 +278,15 @@ def scorecard(log, close, min_weeks=None):
            "spread_pct": None, "t": None, "parts": []}
     if log is None or len(log) == 0:
         return out
-    df = log.copy()
+    df = util.weekly_runs(log).copy()                  # one run a week: daily runs would overlap and count twice
     df["run_date"] = pd.to_datetime(df["run_date"])
     df["as_of"] = pd.to_datetime(df["as_of"])
     d = C.ENTRY_DELAY
     cols = {"score": "Combined score", **{"c_" + k: LABELS[k] for k in WEIGHTS}}
     ics = {k: [] for k in cols}
-    spreads, last = [], None
+    spreads = []
     for run, g in df.groupby("run_date"):
         a = g["as_of"].max()
-        if last is not None and (a - last).days < opts.get("PAPER_MIN_GAP_DAYS"):
-            continue
-        last = a
         pos = int(close.index.searchsorted(a, side="right")) - 1
         entry = pos + d
         exit_ = entry + C.SH
