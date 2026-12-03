@@ -104,13 +104,25 @@ def test_orders_turn_last_weeks_holdings_into_this_weeks_target(tmp_path):
     px = _prices()
     cal = px.index
     log = _log(cal, {4: {"AAA": 0.5, "BBB": 0.5}, 9: {"AAA": 0.5, "CCC": 0.5}})
-    blk = paper.update(tmp_path, log, px.iloc[:10], cal[9], log=silent, name="t")           # the second week is not bought yet
+    with patched(PAPER_TRADE_BAND=0.0, PAPER_HOLD_BUFFER=0.0):                              # plain rebalancing to the target
+        blk = paper.update(tmp_path, log, px.iloc[:10], cal[9], log=silent, name="t")       # the second week is not bought yet
     rows = {r["ticker"]: r for r in blk["trades"]["rows"]}
     assert rows["BBB"]["action"] == "sell" and rows["CCC"]["action"] == "buy"
-    assert rows["AAA"]["action"] in ("trim", "hold")                                        # it drifted above 50%
+    assert rows["AAA"]["action"] == "trim"                                                   # it drifted above 50%
     assert math.isclose(rows["CCC"]["to_w"], 0.5) and rows["BBB"]["to_w"] == 0.0
     assert blk["trades"]["n_buy"] == 1 and blk["trades"]["n_sell"] == 1
     assert blk["trades"]["est_cost_pct"] > 0
+
+
+def test_a_holding_close_to_its_target_is_left_alone(tmp_path):
+    px = _prices()
+    cal = px.index
+    log = _log(cal, {4: {"AAA": 0.5, "BBB": 0.5}, 9: {"AAA": 0.5, "CCC": 0.5}})
+    blk = paper.update(tmp_path, log, px.iloc[:10], cal[9], log=silent, name="t")           # default rules: 1% band
+    rows = {r["ticker"]: r for r in blk["trades"]["rows"]}
+    assert rows["AAA"]["action"] == "hold" and 0.5 < rows["AAA"]["to_w"] < 0.51               # drifted 0.5099: not worth trading
+    assert math.isclose(rows["AAA"]["to_w"] + rows["CCC"]["to_w"], 1.0, abs_tol=1e-3)       # the rest buys the new stock
+    assert rows["BBB"]["action"] == "sell"
 
 
 def test_last_weeks_holdings_are_marked_while_the_new_week_waits(tmp_path):
