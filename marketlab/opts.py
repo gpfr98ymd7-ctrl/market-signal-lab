@@ -43,6 +43,7 @@ DEFAULTS = {
     # ---- company data
     "FUND_ENABLED": True,
     "FUND_HORIZON": 21,                   # trading days over which the company-data score is checked afterwards
+    "FUND_MIN_GAP_DAYS": 6,               # a new company-data snapshot is taken at most this often, however often the app runs
     "FUND_MIN_WEEKS": 24,                 # weekly snapshots scored before any verdict is shown
     "FUND_TIME_BUDGET": 420,              # seconds; the company-data step stops politely after this
     "FUND_PAUSE": 0.8,                    # seconds between company requests
@@ -50,8 +51,15 @@ DEFAULTS = {
     # ---- paper trading (pretend money: nothing here ever places a real order)
     "PAPER_ENABLED": True,
     "PAPER_MIN_WEEKS": 26,                # weeks of paper results before any verdict is shown
-    "PAPER_MIN_GAP_DAYS": 5,              # runs closer together than this count as the same week
-    "PAPER_TRADE_MIN": 0.005,             # a weight change smaller than this (0.5% of the account) is "hold"
+    "PAPER_MIN_GAP_DAYS": 1,              # runs closer together than this (in days) count as one run. 1 = trade every
+                                          # day the app runs; 5 = at most one trade date a week
+    "PAPER_TRADE_BAND": 0.01,             # a holding already within this share of the account (1%) of its target is left alone
+    "PAPER_HOLD_BUFFER": 0.5,             # a held stock is kept until it falls this share of N below the top N (0.5 = top 20 -> rank 30)
+    "PAPER_STAMP_UK_BPS": 50,             # UK stamp duty (0.5%) charged on purchases of shares ending in .L
+    # ---- the per-year tracker
+    "ANNUAL_MIN_DAYS": 91,                # no annualised figure is shown before this many days of paper results
+    "GOAL_ANNUAL_LOW": 20,                # the yearly return you are aiming for, in % (a marker, not a promise)
+    "GOAL_ANNUAL_HIGH": 30,
     # ---- growth watch: the weekly top stocks by upside potential, and the paper portfolio built from them
     "GROWTH_ENABLED": True,
     "GROWTH_TOP_N": 20,
