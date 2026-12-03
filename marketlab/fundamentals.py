@@ -286,7 +286,15 @@ def update(log_dir, ds, now, fetcher=None, pause=None, budget=None, log=print):
     snaps = read_snapshots(path)
     snap_date = pd.Timestamp(ds.run_date)
     have = set(snaps.loc[snaps["snap_date"] == snap_date, "ticker"]) if len(snaps) else set()
-    rows, errors = fetch_rows(ds.stocks, snap_date, have, fetcher or yahoo_fetcher, pause, budget, now, log=log)
+    # Company data changes slowly (quarterly), so a new snapshot is taken about once a week even when the app runs
+    # every day: on the days in between the latest snapshot is simply reused. A re-run on the same day still completes it.
+    gap = int(opts.get("FUND_MIN_GAP_DAYS"))
+    age = (snap_date - snaps["snap_date"].max()).days if len(snaps) else None
+    due = age is None or age == 0 or age >= gap
+    if due:
+        rows, errors = fetch_rows(ds.stocks, snap_date, have, fetcher or yahoo_fetcher, pause, budget, now, log=log)
+    else:
+        rows, errors = [], []
     if rows:
         snaps = append_snapshots(path, snaps, rows)
         log(f"Company data: saved {len(rows)} new row(s) for {snap_date.date()}.")
@@ -301,7 +309,7 @@ def update(log_dir, ds, now, fetcher=None, pause=None, budget=None, log=print):
     g = snaps[snaps["snap_date"] == latest]
     sc = score_snapshot(g)
     by = {r["ticker"]: stock_view(r, now, warn) for _, r in sc.iterrows() if r["ticker"] in ds.stocks}
-    block.update({"available": True, "as_of": latest.strftime("%Y-%m-%d"), "fresh": bool(latest == snap_date),
+    block.update({"available": True, "as_of": latest.strftime("%Y-%m-%d"), "fresh": bool((snap_date - latest).days < gap),
                   "n": int(len(g)), "universe": int(len(ds.stocks)), "by_ticker": by,
                   "scorecard": scorecard(snaps, ds.close), "weeks_saved": int(snaps["snap_date"].nunique())})
     return block
