@@ -56,6 +56,11 @@ a { color: var(--accent); }
 .pill.warn { background: var(--warn-bg); color: var(--warn); }
 .pill.bad { background: var(--bad-bg); color: var(--bad); }
 .pill.info { background: var(--info-bg); color: var(--info); }
+.goal { position: relative; height: 12px; border-radius: 6px; background: var(--line); margin: 14px 0 4px; }
+.goal .band { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: var(--accent); opacity: .35; }
+.goal .fill { position: absolute; left: 0; top: 0; bottom: 0; min-width: 6px; border-radius: 6px; background: var(--accent); }
+.goal .you { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--ink); }
+.goal-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
 .banner { border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 14px; }
 .banner.warn { background: var(--warn-bg); color: var(--warn); }
 .banner.bad { background: var(--bad-bg); color: var(--bad); }
@@ -215,18 +220,19 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
   function banners(d) {
     var out = "";
     if (d.demo) {
-      out += '<div class="banner info"><strong>Demo data.</strong> These are made-up prices so you can see how the app looks. The first real weekly run replaces them. Nothing here is a real forecast.</div>';
+      out += '<div class="banner info"><strong>Demo data.</strong> These are made-up prices so you can see how the app looks. The first real run replaces them. Nothing here is a real forecast.</div>';
     } else {
       var ageDays = (Date.now() - Date.parse(String(d.generated_utc).replace(" ", "T") + ":00Z")) / 86400000;
-      if (isNum(ageDays) && ageDays > 9) {
-        out += '<div class="banner bad">This data is ' + Math.floor(ageDays) + ' days old. The weekly job may have stopped: check the Actions tab on GitHub.</div>';
+      var cad = ((d.paper || {}).growth || {}).cadence;
+      if (isNum(ageDays) && ageDays > (cad === "daily" ? 5 : 9)) {
+        out += '<div class="banner bad">This data is ' + Math.floor(ageDays) + ' days old. The scheduled job may have stopped: check the Actions tab on GitHub.</div>';
       }
     }
     if (d.schema !== 2) {
       out += '<div class="banner warn">This page was written for data format 2 but the data is format ' + esc(d.schema) + '. Close and reopen the app, and re-upload the project if it persists.</div>';
     }
     if (d.health && d.health.available === false) {
-      out += '<div class="banner warn">The model health check has not run yet, so probabilities use a default 50% shrink toward base rates. It runs automatically with the weekly job.</div>';
+      out += '<div class="banner warn">The model health check has not run yet, so probabilities use a default 50% shrink toward base rates. It runs automatically with the scheduled job.</div>';
     }
     var w = arr(d.data_warnings);
     if (w.length) {
@@ -240,7 +246,7 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
   function changesCard(d) {
     var c = d.changes || {};
     if (!c.previous_run) {
-      return '<section class="card"><h3>Since last run</h3><p class="note">This is the first run. Week-on-week changes appear after the next one.</p></section>';
+      return '<section class="card"><h3>Since last run</h3><p class="note">This is the first run. Changes since the previous run appear after the next one.</p></section>';
     }
     var rows = arr(c.markets).map(function (m) {
       var dlt = m.exposure_delta, flag = "";
@@ -511,10 +517,10 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
     var mk = op.mark, out = "";
     if (mk) {
       out = (mk.since === mk.through ? "Bought at the latest close. " :
-        (op.status === "waiting to be bought" ? "Last week's portfolio, held since " : "Held since ") + esc(mk.since) + ": " + signed(mk.ret_pct, 2) +
+        "Held since " + esc(mk.since) + ": " + signed(mk.ret_pct, 2) +
         " (basket " + signed(mk.basket_pct, 2) + ", S&amp;P 500 " + signed(mk.spx_pct, 2) + "). ");
     }
-    if (op.status === "waiting to be bought") out += "This week's portfolio is bought at the next trading day's close.";
+    if (op.status === "waiting to be bought") out += "The newest portfolio is bought at the next trading day's close.";
     return out;
   }
 
@@ -525,15 +531,68 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
       return '<section class="card"><h3>' + esc(title) + '</h3><p class="note">' + esc(b.reason || "Not available this week.") + '</p></section>';
     }
     var out = '<section class="card"><div class="row"><h3>' + esc(title) + '</h3>' + verdictPill(b.verdict) + '</div>';
-    if (b.weeks > 0) {
+    if (b.periods > 0) {
       out += '<div class="grid3"><div><div class="k">Paper account</div><div class="v">' + signed(b.total_pct, 1) + '</div><div class="s">since ' + esc(b.start) + '</div></div>' +
         '<div><div class="k">Basket</div><div class="v">' + signed(b.basket_total_pct, 1) + '</div><div class="s">equal-weight</div></div>' +
         '<div><div class="k">S&amp;P 500</div><div class="v">' + signed(b.spx_total_pct, 1) + '</div><div class="s">same days</div></div></div>' + paperCurve(b.curve);
     } else {
-      out += '<p class="note" style="margin-top:6px">No week has finished yet. ' + openLine(b.open) + '</p>';
+      out += '<p class="note" style="margin-top:6px">No trading period has finished yet. ' + openLine(b.open) + '</p>';
     }
-    out += '<div class="s" style="margin-top:8px">' + esc(b.weeks) + ' of ' + esc(b.min_weeks) + ' weeks needed before any verdict. Pretend money, ' + esc(b.cost_bps) + ' bps cost on every trade. ' +
-      (b.weeks > 0 ? openLine(b.open) : "") + '</div>';
+    out += '<div class="s" style="margin-top:8px">' + (b.weeks >= b.min_weeks ? esc(b.weeks) + ' weeks of paper trading. Pretend money, ' : esc(b.weeks) + ' of ' + esc(b.min_weeks) + ' weeks needed before any verdict. Pretend money, ') + esc(b.cost_bps) + ' bps cost on every trade. ' +
+      (b.periods > 0 ? openLine(b.open) : "") + '</div>';
+    return out + '</section>';
+  }
+
+  // The per-year tracker ------------------------------------------------------
+  function goalBar(v, lo, hi) {
+    var top = 40, at = Math.max(0, Math.min(100, (isNum(v) ? v : 0) / top * 100));
+    return '<div class="goal" role="img" aria-label="Yearly return against the ' + lo + ' to ' + hi + ' percent goal">' +
+      '<div class="band" style="left:' + (lo / top * 100) + '%;width:' + ((hi - lo) / top * 100) + '%"></div>' +
+      (isNum(v) ? '<div class="you" style="left:' + at + '%"></div>' : "") + '</div>' +
+      '<div class="goal-l"><span>0%</span><span>' + lo + '% to ' + hi + '% goal</span><span>' + top + '%+</span></div>';
+  }
+
+  function annualCard(b, title) {
+    var a = b && b.available ? b.annual : null;
+    if (!a) return "";
+    var g = a.goal || {};
+    var out = '<section class="card"><div class="row"><h3>' + esc(title || "Return per year") + '</h3>';
+    var st = String(g.status || "");
+    if (a.ok && st) {
+      var early = st.indexOf("early") === 0, word = st.replace("early: ", "");
+      out += '<span class="pill ' + (early ? "info" : word === "below" ? "warn" : "good") + '">' + (early ? "early pace, " : "") + esc(word) + ' goal</span>';
+    }
+    out += '</div>';
+    if (!a.ok) {
+      var done = Math.max(0, Math.min(100, (a.days || 0) / (a.min_days || 91) * 100));
+      out += '<p class="note" style="margin-top:2px">The yearly rate appears after ' + esc(Math.ceil(a.min_days / 7)) + ' weeks of paper trading: ' + esc(a.days) + ' of ' + esc(a.min_days) +
+        ' days so far. A few weeks scaled up to a year is a guess, not a result, so the total so far is shown above instead.</p>' +
+        '<div class="goal" role="img" aria-label="Days of paper trading so far"><div class="fill" style="width:' + done + '%"></div></div>' +
+        goalBar(null, g.low, g.high);
+    } else {
+      out += '<div class="grid3"><div><div class="k">Paper account</div><div class="v">' + signed(a.paper_pa_pct, 1) + '</div><div class="s">a year</div></div>' +
+        '<div><div class="k">Basket</div><div class="v">' + (isNum(a.basket_pa_pct) ? signed(a.basket_pa_pct, 1) : "n/a") + '</div><div class="s">a year</div></div>' +
+        '<div><div class="k">S&amp;P 500</div><div class="v">' + (isNum(a.spx_pa_pct) ? signed(a.spx_pa_pct, 1) : "n/a") + '</div><div class="s">a year</div></div></div>' +
+        goalBar(a.paper_pa_pct, g.low, g.high) +
+        '<p class="note">' + (a.full_year ? "Over " + esc(a.years) + " years, after trading costs."
+          : "Early pace over " + esc(a.days) + " days, after trading costs. It is not a result: a full year of paper trading is needed before comparing with the goal, and one good or bad month moves this a lot.") + '</p>';
+      var lead = function (x) { return num(Math.abs(x), 1) + " points " + (x >= 0 ? "ahead" : "behind") + " a year"; };
+      out += (isNum(a.vs_basket_pa_pts) ? kv("Versus the basket", lead(a.vs_basket_pa_pts)) : "") +
+        (isNum(a.vs_spx_pa_pts) ? kv("Versus the S&amp;P 500", lead(a.vs_spx_pa_pts)) : "");
+    }
+    if (a.trailing_12m) out += kv("Last 12 months", signed(a.trailing_12m.paper_pct, 1)) +
+      kv("Basket / S&amp;P 500, same months", signed(a.trailing_12m.basket_pct, 1) + " / " + signed(a.trailing_12m.spx_pct, 1));
+    if (isNum(b.max_drawdown_pct)) out += kv("Worst fall from a peak", signed(b.max_drawdown_pct, 1));
+    if (isNum(a.vol_pa_pct)) out += kv("Ups and downs (yearly)", num(a.vol_pa_pct, 0) + "% either way");
+    if (isNum(a.cost_drag_pa_pct)) out += kv("Trading costs a year", "about " + num(a.cost_drag_pa_pct, 1) + "%");
+    var ys = arr(a.years_table);
+    if (ys.length) {
+      out += '<details><summary>Year by year</summary>' + ys.map(function (y) {
+        return '<div class="kv"><span>' + esc(y.year) + (y.partial ? ' <span class="s">(part year)</span>' : "") + '</span><span>' + signed(y.paper_pct, 1) +
+          ' <span class="s">(basket ' + signed(y.basket_pct, 1) + ', S&amp;P ' + signed(y.spx_pct, 1) + ')</span></span></div>';
+      }).join("") + '<p class="note">Each year counts the days the paper account was running in it, after trading costs. The basket and the S&amp;P 500 have no trading costs.</p></details>';
+    }
+    out += '<p class="note">The ' + esc(g.low) + '% to ' + esc(g.high) + '% band is your goal, shown as a marker. Past paper results are not a forecast, and paper trading ignores things real trading has (price moves when you buy, tax, missed fills).</p>';
     return out + '</section>';
   }
 
@@ -543,9 +602,9 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
     if (!t) return "";
     var rows = arr(t.rows).filter(function (r) { return r.action !== "hold"; });
     var hold = arr(t.rows).filter(function (r) { return r.action === "hold"; }).map(function (r) { return esc(r.ticker); });
-    var out = '<section class="card"><h3>Paper trades this week</h3><p class="note" style="margin-top:2px">' +
-      (t.first ? "First week: everything is bought from cash. " : "The orders that turn last week's holdings into this week's portfolio. ") +
-      'Pretend orders, placed at ' + esc(t.buy_on) + '. Trading cost about ' + num(t.est_cost_pct, 2) + '% of the account.</p>';
+    var out = '<section class="card"><h3>Paper trades: next orders</h3><p class="note" style="margin-top:2px">' +
+      (t.first ? "First portfolio: everything is bought from cash. " : "The orders that turn what the paper account holds into the newest list. ") +
+      'Pretend orders, placed at ' + esc(t.buy_on) + ', from prices through ' + esc(t.as_of) + '. Trading cost about ' + num(t.est_cost_pct, 2) + '% of the account.</p>';
     if (!rows.length) out += '<div class="s" style="margin-top:6px">No trades: the portfolio is unchanged.</div>';
     rows.forEach(function (r) {
       var a = ACT[r.action] || [r.action, ""];
@@ -553,6 +612,7 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
         pct(r.from_w, 1) + ' &rarr; ' + pct(r.to_w, 1) + '</span></div>';
     });
     if (hold.length) out += '<div class="s" style="margin-top:8px">Unchanged: ' + hold.join(", ") + '</div>';
+    if (t.n_kept) out += '<div class="s" style="margin-top:6px">' + esc(t.n_kept) + ' stock' + (t.n_kept === 1 ? "" : "s") + ' that slipped out of the list ' + (t.n_kept === 1 ? "is" : "are") + ' kept for now because ' + (t.n_kept === 1 ? "it still ranks" : "they still rank") + ' near the top. Holdings within 1% of their target are left alone too. This stops a daily re-rank from trading costs away.</div>';
     return out + '</section>';
   }
 
@@ -589,7 +649,7 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
     return '<details><summary>How the list is chosen</summary><p class="note">Each stock the app follows (' + esc(g.universe) + ' this week) gets a 0 to 100 score from four ranked parts:</p>' +
       '<ul class="plain">' + parts + '</ul>' +
       '<p class="note">Weighting: ' + (isNum(tilt) ? pct(tilt) : "half") + ' of the portfolio is weighted by score and the rest is split equally, with no stock above ' + pct((g.portfolio || {}).max_w) + '. ' +
-      'The top ' + esc(g.n) + ' are "bought" one trading day after the signal and swapped every week. ' +
+      'The top ' + esc(g.n) + ' are re-ranked every trading day and "bought" at the close one trading day after each signal. To limit trading costs, a holding already near its target is left alone, and a stock that slips out of the list is kept until it falls well down the ranking. ' +
       'Global drivers (rates, dollar, oil, credit, market fear) add the green and red tags only: they do not change a score. ' +
       'Nothing here is proven: the Trust tab shows how the model, and this list, have actually done.</p></details>';
   }
@@ -597,7 +657,7 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
   function tabGrowth(d) {
     var g = d.growth, pp = d.paper || {};
     if (!g) {
-      return '<section class="card"><h3>Growth watch</h3><p class="note">This data was made before the Growth watch existed. It appears after the next weekly run.</p></section>';
+      return '<section class="card"><h3>Growth watch</h3><p class="note">This data was made before the Growth watch existed. It appears after the next run.</p></section>';
     }
     if (!g.available) {
       return '<section class="card"><h3>Growth watch</h3><p class="note">' + esc(g.reason || "Not available this week.") + '</p></section>' + paperStatus(pp.growth, "Growth paper portfolio");
@@ -606,7 +666,7 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
     return '<section class="card"><h3>Growth watch: top ' + esc(g.n) + '</h3><p class="note" style="margin-top:2px">The ' + esc(g.n) +
       ' stocks out of ' + esc(g.universe) + ' with the most upside potential over the next ' + esc(g.horizon) + ', as of ' + esc(g.as_of) +
       '. Bigger possible gains mean bigger possible losses. This is a risk list built on a model with no proven edge, not advice, and it is paper-traded only.</p></section>' +
-      paperStatus(pp.growth, "Growth paper portfolio") + tradesCard(pp.growth) +
+      paperStatus(pp.growth, "Growth paper portfolio") + annualCard(pp.growth, "Return per year") + tradesCard(pp.growth) +
       '<section class="card"><div class="s" style="margin-bottom:6px">Weights add up to 100%. Highest score first.</div>' + growthList(g) + '</section>' +
       '<section class="card"><h3>Before you read anything into it</h3>' + notes + growthChecks(g) + growthHow(g) + '</section>';
   }
@@ -615,8 +675,11 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
     var g = d.growth, b = (d.paper || {}).growth;
     if (!g || !g.available) return "";
     var top = arr(g.picks).slice(0, 8).map(function (p) { return '<span class="chip">' + esc(p.ticker) + ' ' + pct(p.w, 0) + '</span>'; }).join("");
-    var acc = b && b.available && b.weeks > 0 ? kv("Paper account", signed(b.total_pct, 1) + " vs basket " + signed(b.basket_total_pct, 1) + " (" + esc(b.weeks) + " week" + (b.weeks === 1 ? "" : "s") + ")") :
-      '<div class="s">The paper account starts with this week\'s portfolio.</div>';
+    var a = b && b.available ? b.annual : null;
+    var span = a ? (a.days < 14 ? a.days + " day" + (a.days === 1 ? "" : "s") : b.weeks + " weeks") : "";
+    var acc = b && b.available && b.periods > 0 ? kv("Paper account", signed(b.total_pct, 1) + " vs basket " + signed(b.basket_total_pct, 1) + " (" + esc(span) + ")") +
+      (a && a.ok ? kv(a.full_year ? "Per year" : "Per year (early pace)", signed(a.paper_pa_pct, 1)) : "") :
+      '<div class="s">The paper account starts with the newest portfolio.</div>';
     return '<section class="card"><div class="row"><h3>Growth watch</h3><a href="#growth">See all ' + esc(g.n) + '</a></div>' +
       '<p class="note" style="margin-top:2px">Top ' + esc(g.n) + ' by upside potential for the next ' + esc(g.horizon) + '. A risk list, not advice.</p>' +
       '<div style="margin:8px 0 4px 0">' + top + (g.n > 8 ? '<span class="chip">+' + (g.n - 8) + ' more</span>' : "") + '</div>' + acc + '</section>';
@@ -666,7 +729,7 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
     var chg = (arr(w.added).length ? kv("Added since last run", esc(arr(w.added).join(", "))) : "") + (arr(w.removed).length ? kv("Removed since last run", esc(arr(w.removed).join(", "))) : "");
     return '<section class="card"><h3>Stocks followed</h3>' + kv("Source", esc(w.source)) + kv("Stocks used", esc(w.used) + (w.requested && w.requested !== w.used ? " of " + esc(w.requested) + " listed" : "")) + chg + notes +
       '<details><summary>All ' + esc(arr(w.tickers).length) + ' tickers</summary><p class="s">' + esc(arr(w.tickers).join(", ")) + '</p></details>' +
-      '<p class="note">To change the list, edit watchlist.txt in your GitHub repository (tap the file, then the pencil) and run "Weekly forecast".</p></section>';
+      '<p class="note">To change the list, edit watchlist.txt in your GitHub repository (tap the file, then the pencil) and run "Daily forecast".</p></section>';
   }
 
   // Trust tab -------------------------------------------------------------
@@ -675,8 +738,10 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
     var out = paperStatus(b, title);
     if (!b.available) return out;
     var more = "";
-    if (b.weeks > 0) {
-      more = kv("Weeks that beat the basket", esc(b.weeks_beat_basket) + " of " + esc(b.weeks)) +
+    if (b.periods > 0) {
+      var an = b.annual || {};
+      more = (an.ok ? kv(an.full_year ? "Return per year" : "Return per year (early pace)", signed(an.paper_pa_pct, 1) + " (basket " + (isNum(an.basket_pa_pct) ? signed(an.basket_pa_pct, 1) : "n/a") + ")") : "") +
+        kv("Weeks that beat the basket", esc(b.weeks_beat_basket) + " of " + esc(b.weeks_counted)) +
         kv("Versus the basket (+ ahead, - behind)", signed(b.vs_basket_pts, 1).replace(/%$/, "") + " points") + kv("Versus the S&amp;P 500 (+ ahead, - behind)", signed(b.vs_spx_pts, 1).replace(/%$/, "") + " points") +
         kv("Worst fall from a peak", signed(b.max_drawdown_pct, 1)) + kv("Best and worst week", signed(b.best.ret_pct, 1) + " and " + signed(b.worst.ret_pct, 1)) +
         kv("Average traded each week", num(b.avg_turnover_pct, 0) + "% of the account") + (isNum(b.t) ? kv("t-statistic vs basket (needs 2 or more)", num(b.t, 2)) : "");
@@ -910,8 +975,8 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
       '<h2>Markets: historical test</h2>' + trustMarkets(d) +
       '<h2>Stocks: historical test</h2>' + trustStocks(d) +
       '<h2>Live scorecard</h2>' + scorecard(d) +
-      '<h2>Paper trading</h2>' + paperTrust((d.paper || {}).growth, "Growth paper portfolio", "Buys the Growth watch top stocks, weighted by score, and swaps them every week. Compared with an equal-weight basket of every stock the app follows (the fair test of whether picking helped) and the S&P 500.") +
-      paperTrust((d.paper || {}).model, "Model top-picks paper portfolio", "The model's own top picks, sized by the market-risk scaler, swapped every week. Compared on the same terms.") + growthScore(d) +
+      '<h2>Paper trading</h2>' + paperTrust((d.paper || {}).growth, "Growth paper portfolio", "Buys the Growth watch top stocks, weighted by score, and re-ranks and trades them every trading day, with rules that stop it churning. Compared with an equal-weight basket of every stock the app follows (the fair test of whether picking helped) and the S&P 500.") +
+      paperTrust((d.paper || {}).model, "Model top-picks paper portfolio", "The model's own top picks, sized by the market-risk scaler, re-ranked and traded every trading day. Compared on the same terms.") + growthScore(d) +
       '<h2>Global drivers</h2>' + trustGlobal(d) +
       '<h2>News and company data</h2>' + trustNews(d) + trustFund(d) +
       '<h2>Known limits</h2><section class="card"><ul class="plain">' +
@@ -954,7 +1019,7 @@ button { font: inherit; border: 1px solid var(--line); background: var(--card); 
   function fail(msg) {
     document.getElementById("app").innerHTML =
       '<header><h1>Market Lab</h1></header><div class="banner warn">' + esc(msg) + '</div>' +
-      '<p class="sub">If this is your first time: open the Actions tab on GitHub, choose "Weekly forecast", and tap "Run workflow". Come back in about 15 minutes.</p>';
+      '<p class="sub">If this is your first time: open the Actions tab on GitHub, choose "Daily forecast", and tap "Run workflow". Come back in about 15 minutes.</p>';
   }
 
   window.addEventListener("hashchange", function () { if (DATA) { render(); window.scrollTo(0, 0); } });
