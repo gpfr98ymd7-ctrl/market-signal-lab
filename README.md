@@ -1,12 +1,12 @@
 # Market Lab
 
-A weekly market and stock forecasting job with an installable phone dashboard and an honest scorecard.
+A daily market and stock forecasting job with an installable phone dashboard and an honest scorecard.
 
-- **Every Friday evening** a GitHub Action downloads data, checks it, forecasts five markets (S&P 500, Nasdaq 100, FTSE 100, Euro Stoxx 50, Nikkei 225), ranks a list of stocks, and applies a market-risk scaler.
+- **Every weekday evening** (after the US close) a GitHub Action downloads data, checks it, forecasts five markets (S&P 500, Nasdaq 100, FTSE 100, Euro Stoxx 50, Nikkei 225), ranks a list of stocks, and applies a market-risk scaler.
 - **A monthly health check** tests the model the honest way (walk-forward: each year is predicted using only earlier data). The result decides how far probabilities are pulled toward base rates and how much the return ranges are widened. If the model has shown no edge, the page says so and quotes base rates instead of confident-looking noise.
 - **Every forecast is logged** and scored once enough days have passed, so you build a real track record.
 - **A news archive and company data build up alongside it.** Each week saves the free news headlines, a daily tone and attention reading from GDELT, and a snapshot of each stock's valuation, quality, growth and next earnings date. They are shown as context, and the app tests honestly whether either would ever have improved the forecasts (see "News and company data" below).
-- **A weekly Growth watch and two paper portfolios.** Each week the app lists the 20 stocks with the most upside potential over the next 5 to 7 trading days, builds a growth-weighted portfolio from them and "sells and buys" it on paper, so you can see what it would have done. It is pretend money only: nothing in this project can place a real order. See "Growth watch and paper trading" below.
+- **A Growth watch and two paper portfolios that trade every day.** Each day the app lists the 20 stocks with the most upside potential over the next 5 to 7 trading days, builds a growth-weighted portfolio from them and "sells and buys" it on paper, so you can see what it would have done. It is pretend money only: nothing in this project can place a real order. See "Growth watch and paper trading" below.
 - **Global market drivers.** Interest rates, the dollar, oil and other commodities, credit, market fear and a few regions are tracked, shown on the Markets tab, and offered to the models only where a walk-forward test shows they clearly help (see "Global drivers" below).
 - `docs/` is a small web app (a PWA). Open it on your phone and add it to your home screen and it behaves like an app.
 
@@ -46,7 +46,7 @@ Private repository: GitHub Pages is not available for private repositories on th
 
 ### 5. Run the first forecast
 1. In the repository, open the **Actions** tab. If GitHub asks you to enable workflows, enable them.
-2. Choose **Weekly forecast** > **Run workflow**.
+2. Choose **Daily forecast** > **Run workflow**.
 3. Wait for the green tick. The first run is the slowest (roughly 10 to 25 minutes) because it also runs the health check; later runs are faster. It commits the results automatically.
 4. Open your app URL. The demo banner disappears when real data arrives.
 
@@ -54,7 +54,7 @@ Private repository: GitHub Pages is not available for private repositories on th
 - **iPhone (Safari):** Share button > **Add to Home Screen**.
 - **Android (Chrome):** menu > **Install app** or **Add to Home screen**.
 
-After that it runs every Friday at 21:30 UTC (after the US close) without you doing anything. Tap **Refresh** to load the latest.
+After that it runs every weekday at 21:30 UTC (after the US close) without you doing anything. Weekends are skipped, and a bank holiday simply repeats the last trading day. Tap **Refresh** to load the latest.
 
 ---
 
@@ -64,7 +64,7 @@ After that it runs every Friday at 21:30 UTC (after the US close) without you do
 1. Install the free **ntfy** app and subscribe to a topic name that is hard to guess (for example `marketlab-8f3k29x`). Anyone who knows the topic name can read it, so nothing sensitive is sent.
 2. In the repository: **Settings > Secrets and variables > Actions > New repository secret**, name `NTFY_TOPIC`, value is your topic name.
 
-You get a short summary each Friday (high priority if there are alerts, and tapping it opens the dashboard), plus an alert if a run fails.
+You get a short summary on Fridays and whenever you start a run by hand (high priority, and sent on any day, if there are alerts; tapping it opens the dashboard), plus an alert if a run fails. The other days stay quiet.
 
 ### AI-written weekly commentary
 Add a repository secret named `ANTHROPIC_API_KEY` (a key from console.anthropic.com, which is separate from a claude.ai subscription and billed per use). The dashboard then shows a short plain-English commentary on the Overview tab, written from that week's numbers and public headlines. It never changes a forecast, and without the secret the feature simply stays off.
@@ -97,13 +97,17 @@ Both are **context only**. Neither changes a forecast, a ranking or a weight. Th
 Turn either off with `NEWS_ENABLED = False` or `FUND_ENABLED = False` in `marketlab/config.py`, or run `python run_weekly.py --no-news --no-fundamentals`. Other settings (search phrases, time limits) are in `marketlab/opts.py`; add a line with the same name to `config.py` to override one.
 
 ## Growth watch and paper trading
-**What it picks.** Every Friday the app scores each stock it follows by blending four ranks: the stock ranker's raw score (30%), business growth from the weekly company-data snapshot (30%), how far the stock typically moves in a week (25%), and company quality (15%). The top 20 are the Growth watch. The weights are an opinion, not a fitted result, and the stock ranker has so far shown no proven edge, so treat the list as a list of stocks with room to move in either direction, not as a forecast.
+**What it picks.** Every trading day the app scores each stock it follows by blending four ranks: the stock ranker's raw score (30%), business growth from the weekly company-data snapshot (30%), how far the stock typically moves in a week (25%), and company quality (15%). The top 20 are the Growth watch. The weights are an opinion, not a fitted result, and the stock ranker has so far shown no proven edge, so treat the list as a list of stocks with room to move in either direction, not as a forecast.
 
-**The paper portfolio.** The 20 stocks are weighted towards the higher scores (half split equally, half in proportion to the score, no stock above 10%), "bought" at the close one trading day after the signal, and swapped for the next week's list a week later. Costs of 0.10% are charged on everything that changes between weeks. The week in progress is marked to market; a closed week is written once to `data/paper_growth.csv` and never changed.
+**The paper portfolio.** The 20 stocks are weighted towards the higher scores (half split equally, half in proportion to the score, no stock above 10%) and "bought" at the close one trading day after each signal. The app now runs every trading day, so the paper account re-ranks and trades every day. The day's pretend orders are listed on the Growth tab. Costs of 0.10% are charged on everything that changes, plus 0.5% UK stamp duty on purchases of shares ending in `.L` (other countries have taxes too, which are not counted). The period in progress is marked to market; a closed period is written once to `data/paper_growth.csv` and never changed.
 
-**How it is judged.** Results are compared with the S&P 500 and with an equal-weight basket of every stock the app followed that week (the fair test of whether picking helped). No verdict is shown until 26 weeks have closed, and then only when the gap is large enough to stand out from luck. The same is done for the stock ranker's own top-5 (`data/paper_model.csv`). A "Growth score check" on the Trust tab shows, over time, which of the four parts actually ranked stocks well.
+**Why it does not trade the whole list every day.** A list re-ranked daily changes a little every day, and trading every small change would cost more than it could earn. So two rules apply: a holding already within 1% of the account of its target is left alone (`PAPER_TRADE_BAND`), and a stock that slips out of the top 20 is kept until it ranks below 30th, in place of the weakest newcomer (`PAPER_HOLD_BUFFER`). The Growth tab shows what was kept and the trading cost per year. Set both to 0 for plain daily rebalancing, and set `PAPER_MIN_GAP_DAYS = 5` to go back to one trade day a week.
 
-**It never trades.** There is no broker connection, key or order code anywhere in this project. Before anything like real trading is considered, the paper record should be long and clearly positive after costs, and you should expect a weekly turnover this high to cost real money.
+**Return per year.** The Growth tab and Trust tab show the paper account's return as a yearly rate next to the equal-weight basket and the S&P 500, a marker for your 20% to 30% goal (`GOAL_ANNUAL_LOW` and `GOAL_ANNUAL_HIGH` in `marketlab/opts.py`), the last 12 months, each calendar year, the worst fall from a peak, how much it bounces around, and the trading costs per year. A yearly rate is only shown after 13 weeks, and until a full year has passed it is labelled "early pace": a few months scaled up to a year is a guess, not a result, and the goal is only compared with a full year.
+
+**How it is judged.** Results are compared with the S&P 500 and with an equal-weight basket of every stock the app followed that day (the fair test of whether picking helped). Days are added up into calendar weeks first, because consecutive days of one portfolio are not independent evidence. No verdict is shown until 26 weeks have passed, and then only when the gap is large enough to stand out from luck. The same is done for the stock ranker's own top-5 (`data/paper_model.csv`). The scorecards on the Trust tab also use one run per week, so running daily does not make the evidence look stronger than it is. A "Growth score check" shows, over time, which of the four parts actually ranked stocks well.
+
+**It never trades.** There is no broker connection, key or order code anywhere in this project. Before anything like real trading is considered, the paper record should be long and clearly positive after costs, and you should expect trading this often to cost real money. The trading costs shown on the Growth tab are the honest guide.
 
 Turn it off with `GROWTH_ENABLED = False` or `PAPER_ENABLED = False` (in `marketlab/config.py`), or run `python run_weekly.py --no-growth --no-paper`. The number of picks, the tilt and the cap are `GROWTH_TOP_N`, `GROWTH_TILT` and `GROWTH_MAX_W` in `marketlab/opts.py`.
 
@@ -134,7 +138,7 @@ Run the deploy notebook again. It overwrites the code files but **keeps** anythi
 ```
 pip install -r requirements-dev.txt
 pytest -q                        # tests, using synthetic data (no network needed)
-python run_weekly.py             # a normal weekly run
+python run_weekly.py             # a normal run (the schedule runs it every weekday)
 python run_weekly.py --refresh-health   # also force the walk-forward health check now
 python run_weekly.py --no-outlook --no-headlines
 python run_weekly.py --no-news --no-fundamentals   # skip the news archive and company data
@@ -144,7 +148,7 @@ python run_weekly.py --no-growth --no-paper --no-macro   # skip the Growth watch
 ## Things that can go wrong
 - **The run fails:** Yahoo Finance data (via the unofficial `yfinance` library) sometimes blocks or rate-limits cloud servers. The job retries, and refuses to publish anything if the data is incomplete or stale, so a bad run never pollutes your log. Re-run it from the Actions tab. If it keeps failing, a paid, keyed data provider is the dependable fix.
 - **News tone or company data is missing:** GDELT or Yahoo can refuse a request. The page says which part is unavailable and the next run tries again. Company data is only saved for weeks it could be fetched, so a gap just means a missing week.
-- **The first run after this update is slower:** the monthly model check is redone for the larger watchlist and the global-driver test is added. A normal week afterwards is much quicker. The weekly job is allowed up to two hours.
+- **The first run after this update is slower:** the monthly model check is redone for the larger watchlist and the global-driver test is added. A normal day afterwards is much quicker. The job is allowed up to two hours.
 - **The Growth tab says "unavailable":** it needs at least 25 stocks with prices that week. Check `watchlist.txt` for typos.
 - **Scheduled runs stop:** GitHub can disable scheduled workflows in a repository that has had no activity for a long time. If the dashboard shows an "old data" banner, check the Actions tab and re-enable the workflow. Running it by hand also counts as activity.
 - **Dashboard looks stale after an update:** close the app fully and reopen it.
