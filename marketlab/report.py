@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from . import config as C
+from . import util
 
 SCHEMA = 2
 
@@ -123,7 +124,8 @@ def changes_since_last(mdash, ranking, mlog, slog, run_date):
 
 
 def market_history(mlog, key, n=26):
-    g = mlog[mlog["key"] == key].sort_values("run_date").tail(n)
+    """The last `n` weeks (one run a week) of a market's forecasts, for the small charts."""
+    g = util.weekly_runs(mlog[mlog["key"] == key]).sort_values("run_date").tail(n)
     return [{"d": r["run_date"].strftime("%Y-%m-%d"), "p_up": r["p_up"], "p_crash": r["p_crash"],
              "exposure": r["exposure"], "pred_vol": r["pred_vol"]} for _, r in g.iterrows()]
 
@@ -281,15 +283,36 @@ def plain_text(payload):
     return "\n".join(lines)
 
 
+def _paper_line(payload):
+    """One short line about the growth paper portfolio for the phone alert, or ''."""
+    b = ((payload.get("paper") or {}).get("growth")) or {}
+    if not b.get("available"):
+        return ""
+    t = b.get("trades") or {}
+    bits = []
+    if t and not t.get("first"):
+        bits.append(f"orders for {t.get('buy_on', 'the next close')}: {t.get('n_buy', 0)} buy, {t.get('n_sell', 0)} sell")
+    elif t:
+        bits.append(f"first portfolio: {t.get('n_buy', 0)} stocks to buy")
+    a = b.get("annual") or {}
+    if b.get("total_pct") is not None:
+        bits.append(f"account {b['total_pct']:+.1f}% vs basket {b['basket_total_pct']:+.1f}% since {b['start']}"
+                    + (f" ({a['paper_pa_pct']:+.0f}% a year pace)" if a.get("ok") and a.get("paper_pa_pct") is not None else ""))
+    return "Paper portfolio (pretend money): " + "; ".join(bits) + "." if bits else ""
+
+
 def notification(payload):
     """(title, body, priority) for the optional ntfy phone alert."""
     alerts = payload["alerts"]
-    title = "Market Lab: " + (f"{len(alerts)} alert(s)" if alerts else "weekly run")
+    title = "Market Lab: " + (f"{len(alerts)} alert(s)" if alerts else "daily run")
     body = payload["headline"]
     g = payload.get("growth") or {}
     if g.get("available"):
-        body += (f" Growth watch top {g['n']} (paper portfolio): " + ", ".join(p["ticker"] for p in g["picks"][:8]) +
+        body += (f" Growth watch top {g['n']}: " + ", ".join(p["ticker"] for p in g["picks"][:8]) +
                  ("..." if g["n"] > 8 else ".") + " A risk list, not advice.")
+    pl = _paper_line(payload)
+    if pl:
+        body += " " + pl
     if alerts:
         body += "\n\n" + "\n".join("- " + a["text"] for a in alerts[:4])
     if payload["data_warnings"]:
