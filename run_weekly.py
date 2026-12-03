@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Market Lab weekly runner.
+Market Lab runner (the file keeps its original name; the schedule in .github/workflows decides how often it runs).
 
 Downloads data, checks it, forecasts the markets and ranks the stocks, calibrates the output against the
-model's own walk-forward track record, logs the forecasts, scores older ones, picks the week's Growth watch top 20,
-runs the paper-trading ledgers, and writes the files the phone dashboard reads. Research tool only, not financial
-advice, and it never places a real order.
+model's own walk-forward track record, logs the forecasts, scores older ones, picks the Growth watch top 20,
+runs the paper-trading ledgers (a pretend trade each run), and writes the files the phone dashboard reads. Run every
+trading day. Research tool only, not financial advice, and it never places a real order.
 
-    python run_weekly.py                    normal weekly run
+    python run_weekly.py                    normal run
     python run_weekly.py --refresh-health   also force the monthly walk-forward check now
     python run_weekly.py --no-outlook       skip the optional AI commentary
     python run_weekly.py --no-headlines     skip the free news headlines
@@ -110,7 +110,8 @@ def _run(root, downloader, now, force_health, use_outlook, demo, sleep, log, out
     mnew, snew = scoring.log_frames(mdash, ranking, ds.run_date)
     mlog = scoring.append_log(log_dir / "log_markets.csv", mnew, ["run_date", "key"])
     slog = scoring.append_log(log_dir / "log_stocks.csv", snew, ["run_date", "ticker"])
-    scorecard = scoring.build_scorecard(mlog, slog, ds)
+    # the scorecards use one run per week: daily runs overlap, and counting them as separate weeks would overstate the evidence
+    scorecard = scoring.build_scorecard(util.weekly_runs(mlog), util.weekly_runs(slog), ds)
 
     # 6. context that never changes a forecast: company data, global-driver readings, headlines
     hl_fetch = headlines.memoize(headlines_fetcher)
@@ -166,14 +167,24 @@ def _run(root, downloader, now, force_health, use_outlook, demo, sleep, log, out
                                    watchlist=wl_block, growth=growth_block, drivers=drivers)
     report.validate_payload(util.clean(payload))
 
-    # 10. optional AI commentary: never affects a forecast
+    # 10. optional AI commentary: never affects a forecast. It is written once a week (on the Friday run, or whenever
+    # there is none from the last six days) and carried over unchanged on the other days, to keep the cost down.
     if use_outlook and not demo and (outlook_client is not None or api_key or os.environ.get("ANTHROPIC_API_KEY")):
-        top = [s["ticker"] for s in payload["stocks"] if s["base_w"] > 0]
-        text = outlook.generate(report.plain_text(payload), outlook.fetch_headlines(["^GSPC"] + top) if outlook_client is None else {},
-                                api_key=api_key, client=outlook_client, log=log)
-        if text:
-            payload["outlook"] = {"text": text, "model": C.OUTLOOK_MODEL,
-                                  "generated_utc": payload["generated_utc"]}
+        old = (util.read_json(web_path) or {}).get("outlook")
+        fresh_enough = False
+        try:
+            fresh_enough = bool(old and (now - pd.Timestamp(str(old.get("generated_utc")).replace(" UTC", ""))).days < 6)
+        except Exception:
+            fresh_enough = False
+        if fresh_enough and ds.run_date.weekday() != 4:
+            payload["outlook"] = old
+        else:
+            top = [s["ticker"] for s in payload["stocks"] if s["base_w"] > 0]
+            text = outlook.generate(report.plain_text(payload), outlook.fetch_headlines(["^GSPC"] + top) if outlook_client is None else {},
+                                    api_key=api_key, client=outlook_client, log=log)
+            if text:
+                payload["outlook"] = {"text": text, "model": C.OUTLOOK_MODEL,
+                                      "generated_utc": payload["generated_utc"]}
 
     # 11. write (atomically) only now that everything has passed
     util.write_json_atomic(web_path, payload)
