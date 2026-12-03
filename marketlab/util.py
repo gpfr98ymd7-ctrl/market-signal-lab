@@ -40,3 +40,14 @@ def read_json(path):
         return json.loads(Path(path).read_text())
     except Exception:
         return None
+
+
+def weekly_runs(log):
+    """One run per calendar week: the last run logged in each Monday-to-Sunday week. Once the app runs every day,
+    scoring every run would count overlapping days as if they were independent weeks, so the scorecards use this
+    weekly sample. A log of weekly runs comes back unchanged."""
+    if log is None or len(log) == 0 or "run_date" not in log.columns:
+        return log
+    d = pd.to_datetime(log["run_date"])
+    last = d.groupby(d.dt.to_period("W")).transform("max")
+    return log[d == last]
