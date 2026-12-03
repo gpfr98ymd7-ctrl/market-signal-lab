@@ -1,9 +1,10 @@
-name: Weekly forecast
+name: Daily forecast
 
 on:
   schedule:
-    # Fridays 21:30 UTC: after the US close in both summer and winter time
-    - cron: "30 21 * * 5"
+    # Every weekday at 21:30 UTC: after the US close in both summer and winter time. Weekends are skipped
+    # because the markets are shut. A bank holiday simply repeats the last trading day, and nothing changes.
+    - cron: "30 21 * * 1-5"
   workflow_dispatch:   # lets you run it by hand from the Actions tab
 
 permissions:
@@ -33,14 +34,14 @@ jobs:
 
       - name: Run forecasts
         env:
-          # Optional: enables the AI-written weekly commentary. Leave the secret unset to skip it.
+          # Optional: enables the AI-written commentary (written once a week, on Fridays). Leave the secret unset to skip it.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python run_weekly.py
 
       - name: Show summary
         run: |
           {
-            echo '### Weekly forecast'
+            echo '### Daily forecast'
             echo
             cat summary.txt
           } >> "$GITHUB_STEP_SUMMARY"
@@ -51,7 +52,7 @@ jobs:
           git config user.email "market-lab-bot@users.noreply.github.com"
           git add data docs/data
           git diff --staged --quiet && exit 0
-          git commit -m "Weekly run $(date -u +%F)"
+          git commit -m "Daily run $(date -u +%F)"
           for i in 1 2 3; do
             git pull --rebase --autostash && git push && exit 0
             sleep 5
@@ -65,6 +66,11 @@ jobs:
           TITLE=$(head -n 1 summary.txt)
           BODY=$(tail -n +2 summary.txt)
           PRIORITY=$(cat alert_level.txt 2>/dev/null || echo default)
+          # To keep your phone quiet: alerts go out on Fridays, when you run it by hand, or when something needs attention
+          if [ "$PRIORITY" = "default" ] && [ "$(date -u +%u)" != "5" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "Quiet day: no phone alert."
+            exit 0
+          fi
           curl -s -H "Title: $TITLE" -H "Priority: $PRIORITY" \
             -H "Click: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" \
             -d "$BODY" "https://ntfy.sh/$NTFY_TOPIC"
@@ -74,5 +80,5 @@ jobs:
         run: |
           curl -s -H "Title: Market Lab run FAILED" -H "Priority: high" \
             -H "Click: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            -d "The weekly run failed. Tap to open the log. Re-running it from the Actions tab often fixes temporary data problems." \
+            -d "The daily run failed. Tap to open the log. Re-running it from the Actions tab often fixes temporary data problems." \
             "https://ntfy.sh/$NTFY_TOPIC"
