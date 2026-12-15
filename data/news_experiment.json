@@ -1,11 +1,11 @@
 {
- "computed": "2026-12-12",
+ "computed": "2026-12-15",
  "design": 2,
  "result": {
   "available": false,
-  "have_days": 0,
+  "have_days": 145,
   "need_days": 1100,
-  "first": "2026-08-18",
-  "reason": "Needs about 1100 trading days of news history; 0 are usable so far, roughly 54 more months of archiving."
+  "first": "2025-12-21",
+  "reason": "Needs about 1100 trading days of news history; 145 are usable so far, roughly 47 more months of archiving."
  }
 }
